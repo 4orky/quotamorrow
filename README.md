@@ -18,7 +18,7 @@ reset, when does it renew or expire, and am I close to my budget?
 - **Zero third-party runtime dependencies** on Linux and macOS (Windows additionally
   installs the official `tzdata` package for IANA time zones).
 
-**Status: v0.1.0 release candidate, prepared locally and not yet published** to GitHub or PyPI.
+**Status: v0.1.0 is publicly available on GitHub** (not yet published to PyPI — install from source below).
 
 ## Demo
 
