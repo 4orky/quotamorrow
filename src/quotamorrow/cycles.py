@@ -10,6 +10,8 @@ Daylight-saving rules for calendar cycles:
 * A reset time that does not exist (spring-forward gap) is moved forward by the
   length of the gap, e.g. 02:30 becomes 03:30 when clocks jump 02:00 -> 03:00.
 * A reset time that occurs twice (fall-back overlap) uses the first occurrence.
+  A daily reset therefore happens once per local day; the repeated wall-clock
+  time does not trigger a second reset.
 """
 
 from __future__ import annotations
