@@ -158,6 +158,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_check = sub.add_parser("check", help="exit 1 if anything needs attention, else print nothing and exit 0")
     p_check.add_argument("--days", type=int, default=7, help="upcoming horizon in days (default 7)")
     p_check.add_argument("--json", action="store_true")
+    p_check.add_argument(
+        "--include-resets", action="store_true",
+        help="also report upcoming free-quota resets (excluded by default)",
+    )
 
     p_export = sub.add_parser("export", help="export items, usage summary and budgets")
     p_export.add_argument("--format", choices=("json", "csv", "markdown"), default="json")
@@ -573,13 +577,16 @@ def cmd_check(conn, args, out, now: datetime) -> int:
     if args.days < 0:
         raise ValidationError("--days must be 0 or greater")
     items, entries, summaries, budgets = build_ledger_view(conn, now)
-    found = alerts_mod.evaluate(items, entries, summaries, budgets, now, args.days)
+    found = alerts_mod.evaluate(
+        items, entries, summaries, budgets, now, args.days, include_resets=args.include_resets
+    )
     if not found:
         return EXIT_OK
     if args.json:
         print(fmt.dumps({
             "generated_at": now.isoformat(timespec="seconds"),
             "days": args.days,
+            "include_resets": args.include_resets,
             "needs_attention": True,
             "alerts": found,
         }), file=out)

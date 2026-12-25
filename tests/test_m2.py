@@ -372,3 +372,77 @@ def test_no_network_imports():
         src = inspect.getsource(mod)
         for banned in ("urllib", "http.client", "import socket", "import requests"):
             assert banned not in src
+
+
+# --------------------------------------------------------------------------
+# M3: check excludes routine free-quota resets by default
+# --------------------------------------------------------------------------
+
+@pytest.fixture
+def daily_only(tmp_path: Path) -> Path:
+    """A ledger whose only upcoming events are routine free-quota resets."""
+    path = tmp_path / "daily.db"
+    cmds = [
+        ("add", "free-quota", "--provider", "Google", "--name", "Gemini", "--limit", "1000", "--unit", "requests",
+         "--cycle", "daily", "--at", "00:00", "--timezone", "UTC"),
+        ("add", "free-quota", "--provider", "Mistral", "--name", "weekly", "--limit", "100", "--unit", "requests",
+         "--cycle", "weekly", "--weekday", "mon", "--timezone", "Europe/Paris"),
+    ]
+    for c in cmds:
+        code, _, err = run(path, *c)
+        assert code == 0, err
+    return path
+
+
+def test_check_default_ignores_routine_resets(daily_only):
+    code, out, err = run(daily_only, "check")
+    assert code == 0 and out == "" and err == ""
+    code, out, _ = run(daily_only, "check", "--json")
+    assert code == 0 and out == ""
+
+
+def test_check_include_resets_reports_resets(daily_only):
+    code, out, _ = run(daily_only, "check", "--include-resets")
+    assert code == 1
+    assert out.count("resets") == 2
+
+    code, out, _ = run(daily_only, "check", "--include-resets", "--json")
+    assert code == 1
+    data = json.loads(out)
+    assert data["include_resets"] is True
+    assert {a["event"] for a in data["alerts"]} == {"reset"}
+
+
+def test_check_default_keeps_renewals_overdue_limits_and_budgets(ledger):
+    code, out, _ = run(ledger, "check", "--json")
+    assert code == 1
+    data = json.loads(out)
+    assert data["include_resets"] is False
+    events = [a.get("event") for a in data["alerts"] if a["kind"] == "upcoming"]
+    assert "renewal" in events
+    assert "reset" not in events
+
+    # Near-limit quota still alerts even though its reset is not reported.
+    assert run(ledger, "usage", "add", "--item", "3", "--amount", "850", "--at", "2026-12-26T02:00+08:00")[0] == 0
+    # Overdue credit.
+    assert run(ledger, "add", "credit", "--provider", "X", "--name", "old", "--amount", "5", "--unit", "USD",
+               "--expires", "2026-12-01", "--timezone", "UTC")[0] == 0
+    # Budget warning.
+    assert run(ledger, "budget", "set", "--overall", "--amount", "5", "--currency", "USD")[0] == 0
+    assert run(ledger, "usage", "add", "--item", "1", "--amount", "1", "--cost", "4.5", "--currency", "USD")[0] == 0
+    code, out, _ = run(ledger, "check", "--json")
+    assert code == 1
+    kinds = {a["kind"] for a in json.loads(out)["alerts"]}
+    assert {"quota_near_limit", "overdue", "budget_warn"} <= kinds
+    assert "upcoming" in kinds
+
+
+def test_demo_shows_default_and_include_resets_check():
+    out = io.StringIO()
+    assert main(["--now", NOW, "demo"], stdout=out, stderr=io.StringIO(), stdin=io.StringIO()) == 0
+    text = out.getvalue()
+    default_part = text.split("$ quotamorrow check --days 7\n", 1)[1].split("$ quotamorrow check --days 7 --include-resets", 1)[0]
+    resets_part = text.split("$ quotamorrow check --days 7 --include-resets\n", 1)[1].split("$ quotamorrow export", 1)[0]
+    assert "resets" not in default_part and "renews" in default_part
+    assert resets_part.count(": resets ") == 3
+    assert default_part.count("(exit code 1)") == 1 and resets_part.count("(exit code 1)") == 1

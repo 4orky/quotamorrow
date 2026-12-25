@@ -2,7 +2,7 @@
 
 `quotamorrow demo` builds a throw-away ledger in a temporary directory, fills it
 with clearly labelled dummy items, usage and budgets, and prints `status`,
-`upcoming`, `check`, a Markdown export and an idempotent import check. The
+`upcoming`, `check` (default and with `--include-resets`), a Markdown export and an idempotent import check. The
 user's real ledger is never opened.
 """
 
@@ -82,6 +82,7 @@ def run_demo(now_text: str | None, out, err) -> int:
             ("status", ["status"]),
             ("upcoming --days 30", ["upcoming", "--days", "30"]),
             ("check --days 7", ["check", "--days", "7"]),
+            ("check --days 7 --include-resets", ["check", "--days", "7", "--include-resets"]),
             ("export --format markdown", ["export", "--format", "markdown"]),
         ]
         for title, args in sections:

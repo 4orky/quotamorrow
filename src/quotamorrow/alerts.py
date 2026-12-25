@@ -29,8 +29,15 @@ def evaluate(
     budgets: list[dict[str, Any]],
     now: datetime,
     days: int,
+    include_resets: bool = False,
 ) -> list[dict[str, Any]]:
-    """Return alerts. Empty list means nothing needs attention."""
+    """Return alerts. Empty list means nothing needs attention.
+
+    Routine upcoming free-quota resets are left out unless *include_resets* is
+    true, so daily resets do not make a scheduled check exit 1 every day.
+    Overdue items, upcoming renewals/ends/expiries, near-limit or exhausted
+    quotas and credits, and budget warnings are always reported.
+    """
     alerts: list[dict[str, Any]] = []
     horizon = to_utc(now) + timedelta(days=days)
     by_id = {i.id: i for i in items}
@@ -47,7 +54,7 @@ def evaluate(
                     f"{label}: {verb} {fmt.local_text(datetime.fromisoformat(ev['at']), e['timezone'])} ({ev['countdown']})",
                     item_id=e["id"], event=ev["kind"], at=ev["at"],
                 ))
-            elif at <= horizon and ev["kind"] != "roll_off":
+            elif at <= horizon and ev["kind"] != "roll_off" and (include_resets or ev["kind"] != "reset"):
                 alerts.append(_alert(
                     "upcoming", "info",
                     f"{label}: {verb} {fmt.local_text(datetime.fromisoformat(ev['at']), e['timezone'])} ({ev['countdown']})",
