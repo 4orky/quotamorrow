@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quotamorrow"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "QuotaMorrow: a local-first ledger for AI API subscriptions, credits, free quotas and key expiry dates. Know what's left. Know what's next."
 readme = "README.md"
 requires-python = ">=3.11"
 keywords = ["quota", "api", "subscription", "ledger", "cli", "local-first"]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 3 - Alpha",
   "Environment :: Console",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
@@ -19,9 +19,18 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Utilities",
 ]
+license = "MIT"
+license-files = ["LICENSE"]
+
 dependencies = [
   "tzdata; sys_platform == 'win32'",
 ]
+
+[project.urls]
+Homepage = "https://github.com/4orky/quotamorrow"
+Repository = "https://github.com/4orky/quotamorrow"
+Issues = "https://github.com/4orky/quotamorrow/issues"
+Changelog = "https://github.com/4orky/quotamorrow/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
