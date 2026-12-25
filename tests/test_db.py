@@ -55,7 +55,7 @@ def test_migrate_from_version_zero(tmp_path):
     assert raw.execute("PRAGMA user_version").fetchone()[0] == 0
     raw.close()
     c = db.connect(path)
-    assert db.schema_version(c) == 1
+    assert db.schema_version(c) == db.SCHEMA_VERSION
     c.close()
 
 

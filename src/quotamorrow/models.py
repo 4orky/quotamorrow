@@ -411,3 +411,98 @@ def validate_item(item: Item) -> Item:
 
     validate_cycle(item)
     return item
+
+
+# --------------------------------------------------------------------------
+# Usage records and budgets
+# --------------------------------------------------------------------------
+
+USAGE_SOURCES = ("manual", "import", "estimated")
+
+
+@dataclass
+class UsageRecord:
+    """One recorded use of an item (quota units consumed and/or money spent)."""
+
+    item_id: int
+    amount: Decimal
+    occurred_at: datetime  # aware
+    unit: str | None = None
+    cost: Decimal | None = None
+    currency: str | None = None
+    source: str = "manual"
+    notes: str | None = None
+    external_id: str | None = None
+    dedupe_key: str | None = None
+    id: int | None = None
+    created_at: datetime | None = None
+
+
+@dataclass
+class Budget:
+    """A monthly spending budget: overall (per currency) or for one item."""
+
+    scope: str  # overall | item
+    currency: str
+    amount: Decimal
+    item_id: int | None = None
+    warn_pct: Decimal = Decimal("80")
+    critical_pct: Decimal = Decimal("100")
+    id: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+def normalize_currency(text: str, field_name: str = "currency") -> str:
+    value = (text or "").strip().upper()
+    if not re.fullmatch(r"[A-Z]{3}", value):
+        raise ValidationError(f"{field_name} must be a 3-letter code, got {text!r}")
+    return value
+
+
+def validate_usage(record: UsageRecord) -> UsageRecord:
+    if record.amount is None:
+        raise ValidationError("usage needs --amount")
+    if record.amount < 0:
+        raise ValidationError("usage amount must not be negative")
+    record.unit = clean_text(record.unit, "unit", required=False)
+    record.notes = clean_text(record.notes, "notes", required=False)
+    record.external_id = clean_text(record.external_id, "external id", required=False)
+    if record.external_id is not None and len(record.external_id) > 200:
+        raise ValidationError("external id is too long (max 200 characters)")
+    if record.cost is not None and record.cost < 0:
+        raise ValidationError("cost must not be negative")
+    if record.currency is not None:
+        record.currency = record.currency.strip().upper() or None
+    if record.currency is not None:
+        record.currency = normalize_currency(record.currency)
+    if record.cost is not None and record.currency is None:
+        raise ValidationError("--cost needs --currency")
+    if record.currency is not None and record.cost is None:
+        raise ValidationError("--currency needs --cost")
+    source = (record.source or "manual").strip().lower()
+    if source not in USAGE_SOURCES:
+        raise ValidationError(f"unknown source {record.source!r}; choose from {', '.join(USAGE_SOURCES)}")
+    record.source = source
+    if record.occurred_at is None or record.occurred_at.tzinfo is None:
+        raise ValidationError("usage timestamp must include a time zone")
+    return record
+
+
+def validate_budget(budget: Budget) -> Budget:
+    if budget.scope not in ("overall", "item"):
+        raise ValidationError("budget scope must be overall or item")
+    if budget.scope == "overall" and budget.item_id is not None:
+        raise ValidationError("an overall budget cannot target an item")
+    if budget.scope == "item" and budget.item_id is None:
+        raise ValidationError("a per-item budget needs --item")
+    budget.currency = normalize_currency(budget.currency)
+    if budget.amount is None or budget.amount <= 0:
+        raise ValidationError("budget amount must be greater than zero")
+    for name in ("warn_pct", "critical_pct"):
+        value = getattr(budget, name)
+        if value is None or value <= 0:
+            raise ValidationError(f"{name.replace('_pct', '')} threshold must be greater than zero")
+    if budget.warn_pct > budget.critical_pct:
+        raise ValidationError("warn threshold must not be greater than the critical threshold")
+    return budget
