@@ -191,7 +191,7 @@ def render_show(item: Item) -> str:
 # Status and upcoming
 # --------------------------------------------------------------------------
 
-EVENT_LABELS = {"renewal": "renews", "end": "ends", "expiry": "expires", "reset": "resets"}
+EVENT_LABELS = {"renewal": "renews", "end": "ends", "expiry": "expires", "reset": "resets", "roll_off": "rolls off"}
 
 
 def status_entry(item: Item, now: datetime) -> dict[str, Any]:
@@ -296,3 +296,125 @@ def render_upcoming(entries: list[dict[str, Any]], now: datetime, days: int) -> 
     return header + "\n\n" + render_table(
         ["WHEN", "COUNTDOWN", "EVENT", "ID", "TYPE", "PROVIDER", "NAME"], rows
     )
+
+
+# --------------------------------------------------------------------------
+# Usage, budgets, status upgrade (M2)
+# --------------------------------------------------------------------------
+
+
+def usage_to_dict(record, item=None) -> dict[str, Any]:
+    tz = item.timezone if item is not None else "UTC"
+    data = {
+        "id": record.id,
+        "item_id": record.item_id,
+        "occurred_at": local_iso(record.occurred_at, tz),
+        "amount": decimal_text(record.amount),
+        "unit": record.unit,
+        "cost": decimal_text(record.cost),
+        "currency": record.currency,
+        "source": record.source,
+        "notes": record.notes,
+        "external_id": record.external_id,
+    }
+    if item is not None:
+        data["provider"] = item.provider
+        data["item_name"] = item.name
+    return data
+
+
+def render_usage_list(records, items_by_id) -> str:
+    if not records:
+        return "No usage records."
+    rows = []
+    for r in records:
+        item = items_by_id.get(r.item_id)
+        tz = item.timezone if item is not None else "UTC"
+        cost = f"{decimal_text(r.cost)} {r.currency}" if r.cost is not None else "-"
+        rows.append([
+            str(r.id),
+            str(r.item_id),
+            f"{item.provider} / {item.name}" if item is not None else "-",
+            local_text(r.occurred_at, tz),
+            f"{decimal_text(r.amount)} {r.unit or ''}".strip(),
+            cost,
+            r.source,
+            r.notes or "",
+        ])
+    return render_table(["ID", "ITEM", "NAME", "WHEN", "AMOUNT", "COST", "SOURCE", "NOTES"], rows)
+
+
+def budget_label(b: dict[str, Any], items_by_id) -> str:
+    if b["scope"] == "overall":
+        return f"overall {b['currency']}"
+    item = items_by_id.get(b["item_id"])
+    name = f"{item.provider} / {item.name}" if item is not None else f"item {b['item_id']}"
+    return f"#{b['item_id']} {name}"
+
+
+def render_budgets(statuses: list[dict[str, Any]], items_by_id) -> str:
+    if not statuses:
+        return "No budgets. Set one with: quotamorrow budget set --overall --amount 50 --currency USD"
+    rows = []
+    for b in statuses:
+        rows.append([
+            str(b["id"]),
+            budget_label(b, items_by_id),
+            b["month"],
+            f"{b['spent']} / {b['amount']} {b['currency']}",
+            f"{b['used_pct']:.1f}%",
+            f"{b['warn_pct']}% / {b['critical_pct']}%",
+            b["level"],
+        ])
+    return render_table(["ID", "BUDGET", "MONTH", "SPENT", "USED", "WARN/CRIT", "LEVEL"], rows)
+
+
+def _used_text(u: dict[str, Any] | None) -> str:
+    if not u:
+        return "-"
+    return f"{u['used']} {u.get('unit') or ''}".strip()
+
+
+def _left_text(e: dict[str, Any]) -> str:
+    u = e.get("usage")
+    if not u or u.get("remaining") is None:
+        return "-"
+    return f"{u['remaining']} {u.get('unit') or ''}".strip()
+
+
+def _budget_text(e: dict[str, Any]) -> str:
+    b = e.get("budget")
+    if not b:
+        return "-"
+    return f"{b['used_pct']:.1f}% {b['level']}"
+
+
+def render_status_m2(entries: list[dict[str, Any]], budgets: list[dict[str, Any]], now: datetime, items_by_id) -> str:
+    if not entries and not budgets:
+        return "Ledger is empty. Add one with: quotamorrow add <type> --provider ... --name ..."
+    parts = []
+    if entries:
+        rows = []
+        for e in entries:
+            ev = e.get("next_event")
+            if ev is None:
+                label = "rolling window" if e.get("next_event_note") else "-"
+                when, left = "-", "-"
+            else:
+                label = EVENT_LABELS.get(ev["kind"], ev["kind"])
+                when = local_text(datetime.fromisoformat(ev["at"]), e["timezone"])
+                left = ev["countdown"]
+            rows.append([
+                str(e["id"]), e["type"], e["provider"], e["name"], _amount_from_entry(e),
+                _used_text(e.get("usage")), _left_text(e), label, when, left, _budget_text(e),
+            ])
+        header = f"QuotaMorrow status at {now.isoformat(timespec='minutes')} ({len(entries)} items)"
+        parts.append(header + "\n\n" + render_table(
+            ["ID", "TYPE", "PROVIDER", "NAME", "AMOUNT", "USED", "LEFT", "NEXT", "WHEN", "COUNTDOWN", "BUDGET"],
+            rows,
+        ))
+    else:
+        parts.append("Ledger is empty. Add one with: quotamorrow add <type> --provider ... --name ...")
+    if budgets:
+        parts.append("Budgets (current month)\n\n" + render_budgets(budgets, items_by_id))
+    return "\n\n".join(parts)
