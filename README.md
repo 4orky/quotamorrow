@@ -71,6 +71,8 @@ quotamorrow demo
 - `upcoming --days N`: events in the next N days plus overdue one-off events.
 - `check [--days N] [--include-resets] [--json]`: prints nothing and exits 0 when nothing
   needs attention; otherwise prints alerts and exits 1, so it can run from cron.
+  With `--json`, a JSON document is always printed: `needs_attention: false` with
+  `alerts: []` when nothing needs attention.
   Routine free-quota resets are excluded by default; `--include-resets` adds them.
 - `export --format json|csv|markdown [--output PATH]`.
 - `demo`: a self-contained walkthrough on built-in dummy data.

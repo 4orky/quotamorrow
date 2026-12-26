@@ -58,6 +58,7 @@ class ImportRow:
     line: int
     record: UsageRecord
     duplicate: bool = False
+    conflict: bool = False
 
 
 @dataclass
@@ -66,10 +67,11 @@ class ImportPlan:
     fmt: str
     rows: list[ImportRow] = field(default_factory=list)
     mapping: dict[str, str] = field(default_factory=dict)
+    conflicts: list[str] = field(default_factory=list)
 
     @property
     def to_insert(self) -> list[ImportRow]:
-        return [r for r in self.rows if not r.duplicate]
+        return [r for r in self.rows if not r.duplicate and not r.conflict]
 
     @property
     def duplicates(self) -> list[ImportRow]:
@@ -228,6 +230,46 @@ class ItemResolver:
         return matches[0]
 
 
+def same_usage_content(a: UsageRecord, b: UsageRecord) -> bool:
+    """True when two usage records carry the same stored content.
+
+    Compared fields: item, amount, unit (case-insensitive), timestamp (UTC),
+    cost, currency and notes. `source` is metadata about how the row arrived
+    and is not part of the comparison.
+    """
+    def unit(value: str | None) -> str:
+        return (value or "").strip().lower()
+
+    return (
+        a.item_id == b.item_id
+        and Decimal(a.amount) == Decimal(b.amount)
+        and unit(a.unit) == unit(b.unit)
+        and iso_utc(a.occurred_at) == iso_utc(b.occurred_at)
+        and (None if a.cost is None else Decimal(a.cost)) == (None if b.cost is None else Decimal(b.cost))
+        and (a.currency or None) == (b.currency or None)
+        and (a.notes or None) == (b.notes or None)
+    )
+
+
+def _describe_difference(a: UsageRecord, b: UsageRecord) -> str:
+    diffs = []
+    if a.item_id != b.item_id:
+        diffs.append(f"item {a.item_id} vs {b.item_id}")
+    if Decimal(a.amount) != Decimal(b.amount):
+        diffs.append(f"amount {decimal_text(a.amount)} vs {decimal_text(b.amount)}")
+    if (a.unit or "").strip().lower() != (b.unit or "").strip().lower():
+        diffs.append(f"unit {a.unit!r} vs {b.unit!r}")
+    if iso_utc(a.occurred_at) != iso_utc(b.occurred_at):
+        diffs.append(f"time {iso_utc(a.occurred_at)} vs {iso_utc(b.occurred_at)}")
+    if (None if a.cost is None else Decimal(a.cost)) != (None if b.cost is None else Decimal(b.cost)):
+        diffs.append(f"cost {decimal_text(a.cost)} vs {decimal_text(b.cost)}")
+    if (a.currency or None) != (b.currency or None):
+        diffs.append(f"currency {a.currency!r} vs {b.currency!r}")
+    if (a.notes or None) != (b.notes or None):
+        diffs.append(f"notes {a.notes!r} vs {b.notes!r}")
+    return "; ".join(diffs) or "content differs"
+
+
 def content_key(record: UsageRecord) -> str:
     parts = [
         str(record.item_id),
@@ -249,6 +291,7 @@ def build_plan(
     fmt: str | None = None,
     mapping: dict[str, str] | None = None,
     default_item: str | None = None,
+    existing_records: dict[str, UsageRecord] | None = None,
 ) -> ImportPlan:
     fmt = detect_format(path, fmt)
     raw_rows = read_rows(path, fmt)
@@ -261,7 +304,7 @@ def build_plan(
     plan.mapping = columns
     resolver = ItemResolver(items)
     seen: Counter[str] = Counter()
-    seen_ids: set[str] = set()
+    seen_ids: dict[str, tuple[int, UsageRecord]] = {}
     for line, raw in raw_rows:
         item_ref = _cell(raw, columns.get("item")) or default_item
         if not item_ref:
@@ -300,16 +343,36 @@ def build_plan(
         except ValidationError as exc:
             raise ValidationError(f"row {line}: {exc}") from exc
         duplicate_in_file = False
+        conflicted = False
         if record.external_id:
             key = f"import:id:{record.item_id}:{record.external_id}"
-            if key in seen_ids:
-                duplicate_in_file = True
-            seen_ids.add(key)
+            first = seen_ids.get(key)
+            if first is not None:
+                first_line, first_record = first
+                if same_usage_content(first_record, record):
+                    duplicate_in_file = True
+                else:
+                    conflicted = True
+                    plan.conflicts.append(
+                        f"external id {record.external_id!r}: row {line} differs from row {first_line} "
+                        f"in the same file ({_describe_difference(first_record, record)})"
+                    )
+            else:
+                seen_ids[key] = (line, record)
+            stored = (existing_records or {}).get(key)
+            if stored is not None and not same_usage_content(stored, record):
+                conflicted = True
+                plan.conflicts.append(
+                    f"external id {record.external_id!r}: row {line} differs from the record already in the ledger "
+                    f"(usage #{stored.id}; stored vs file: {_describe_difference(stored, record)})"
+                )
         else:
             base = content_key(record)
             n = seen[base]
             seen[base] += 1
             key = f"import:row:{base}:{n}"
         record.dedupe_key = key
-        plan.rows.append(ImportRow(line, record, duplicate=duplicate_in_file or key in existing_keys))
+        row = ImportRow(line, record, duplicate=duplicate_in_file or key in existing_keys)
+        row.conflict = conflicted
+        plan.rows.append(row)
     return plan

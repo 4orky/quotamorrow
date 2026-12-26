@@ -65,7 +65,7 @@ quotamorrow demo
 - `status`：列出每个条目的已用/剩余、下一事项和预算状态，并附预算表。
 - `upcoming --days N`：未来 N 天内的事项，以及已过期的一次性事项。
 - `check [--days N] [--include-resets] [--json]`：无需处理时不输出并返回 0；
-  否则输出提醒并返回 1，方便接入 cron。默认不把常规免费配额重置算作提醒，
+  否则输出提醒并返回 1，方便接入 cron。使用 `--json` 时始终输出 JSON：无需处理时为 `needs_attention: false`、`alerts: []`。默认不把常规免费配额重置算作提醒，
   加上 `--include-resets` 才会列出。
 - `export --format json|csv|markdown [--output 路径]`。
 - `demo`：使用内置虚拟数据的完整演示。

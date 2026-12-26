@@ -46,5 +46,18 @@ jobs:
           "$QM" --db "$RUNNER_TEMP/qm-ci.db" upcoming --days 30 --json
           "$PY" -m quotamorrow --help
 
+      - name: CLI output under cp1252 (redirected stdout/stderr, UTF-8 mode off)
+        shell: bash
+        run: |
+          export PYTHONUTF8=0
+          export PYTHONIOENCODING=cp1252
+          python -m quotamorrow --help > "$RUNNER_TEMP/qm-help.txt"
+          python -m quotamorrow usage import --help > "$RUNNER_TEMP/qm-help2.txt"
+          python -m quotamorrow --db "$RUNNER_TEMP/qm-ci.db" status > "$RUNNER_TEMP/qm-status.txt"
+          python -m quotamorrow --db "$RUNNER_TEMP/qm-ci.db" check --json > "$RUNNER_TEMP/qm-check.json" || test $? -eq 1
+          python -m quotamorrow demo > "$RUNNER_TEMP/qm-demo.txt"
+          python -c "import json,sys; d=json.load(open(sys.argv[1], encoding='cp1252')); assert 'needs_attention' in d" "$RUNNER_TEMP/qm-check.json"
+          grep -q "usage: quotamorrow" "$RUNNER_TEMP/qm-help.txt"
+
       - name: Secret-leak check
         run: python scripts/check_secrets.py

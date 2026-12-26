@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `export --output` refuses to overwrite the active ledger database or its SQLite
+  `-wal`, `-shm` and `-journal` files, including through relative paths, `..`,
+  symbolic links and hard links.
+- `--help` and other CLI output no longer crash with `UnicodeEncodeError` when
+  stdout/stderr use a legacy encoding such as Windows cp1252.
+- `usage add` and `usage import` reject a usage unit that differs from the item's
+  unit. Usage rows already stored with a different unit are reported as warnings
+  by `status` (text and `--json`) and as `unit_mismatch` alerts by `check`.
+- `usage import` reports a conflict (exit 1, nothing written) when the same
+  external id appears with different content, either within one file or against
+  a record already in the ledger. Identical records are still deduplicated.
+- `check --json` prints a JSON document with `needs_attention: false` and
+  `alerts: []` when nothing needs attention (it previously printed nothing).
+
 ## [0.1.0] - 2026-12-26
 
 First release candidate, prepared locally and not yet published.

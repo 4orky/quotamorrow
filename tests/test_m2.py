@@ -179,16 +179,17 @@ def test_json_import_with_mapping_and_external_id(ledger, tmp_path):
     code, out, err = run(ledger, *args)
     assert code == 0, err
     assert "inserted 2" in out
-    # Same external ids with a changed amount are still duplicates.
+    # Updated for the v0.1.1 fix: the same external id with a changed amount is a
+    # conflict (it used to be skipped silently as a duplicate), so nothing is written.
     f.write_text(json.dumps([
         {"Service": 3, "Qty": 11, "When": "2026-12-26T03:00:00Z", "Ref": "req-1"},
         {"Service": "rolling", "Qty": 5, "When": "2026-12-25T18:00:00Z", "Ref": "req-2"},
         {"Service": "rolling", "Qty": 1, "When": "2026-12-25T18:30:00Z", "Ref": "req-3"},
     ]), encoding="utf-8")
-    code, out, _ = run(ledger, *args)
-    assert "inserted 1" in out and "skipped 2" in out
+    code, out, err = run(ledger, *args)
+    assert code == 1 and "conflict" in err and "req-1" in err
     data = json.loads(run(ledger, "usage", "list", "--json")[1])
-    assert sorted(d["external_id"] for d in data) == ["req-1", "req-2", "req-3"]
+    assert sorted(d["external_id"] for d in data) == ["req-1", "req-2"]
     assert [d["amount"] for d in data if d["external_id"] == "req-1"] == ["10"]
 
 
@@ -291,7 +292,10 @@ def test_check_exit_codes(ledger):
     code, out, err = run(ledger, "check", "--days", "0")
     assert code == 0 and out == "" and err == ""
     code, out, _ = run(ledger, "check", "--days", "0", "--json")
-    assert code == 0 and out == ""
+    # Updated for the v0.1.1 fix: check --json always prints a JSON document.
+    assert code == 0
+    quiet = json.loads(out)
+    assert quiet["needs_attention"] is False and quiet["alerts"] == []
 
     code, out, _ = run(ledger, "check")  # default 7 days catches resets/renewals
     assert code == 1
@@ -398,7 +402,10 @@ def test_check_default_ignores_routine_resets(daily_only):
     code, out, err = run(daily_only, "check")
     assert code == 0 and out == "" and err == ""
     code, out, _ = run(daily_only, "check", "--json")
-    assert code == 0 and out == ""
+    # Updated for the v0.1.1 fix: check --json always prints a JSON document.
+    assert code == 0
+    quiet = json.loads(out)
+    assert quiet["needs_attention"] is False and quiet["alerts"] == []
 
 
 def test_check_include_resets_reports_resets(daily_only):
