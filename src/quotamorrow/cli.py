@@ -278,7 +278,7 @@ def cmd_add(conn: sqlite3.Connection, args: argparse.Namespace, out) -> int:
 def cmd_list(conn: sqlite3.Connection, args: argparse.Namespace, out) -> int:
     items = db.list_items(conn, args.type)
     if args.json:
-        print(fmt.dumps([fmt.item_to_dict(i) for i in items]), file=out)
+        print(fmt.dumps([fmt.item_to_dict(i) for i in items], out), file=out)
     else:
         print(fmt.render_list(items), file=out)
     return EXIT_OK
@@ -286,7 +286,7 @@ def cmd_list(conn: sqlite3.Connection, args: argparse.Namespace, out) -> int:
 
 def cmd_show(conn: sqlite3.Connection, args: argparse.Namespace, out) -> int:
     item = db.get_item(conn, args.id)
-    print(fmt.dumps(fmt.item_to_dict(item)) if args.json else fmt.render_show(item), file=out)
+    print(fmt.dumps(fmt.item_to_dict(item), out) if args.json else fmt.render_show(item), file=out)
     return EXIT_OK
 
 
@@ -332,7 +332,7 @@ def cmd_status(conn: sqlite3.Connection, args: argparse.Namespace, out, now: dat
         }
         if mismatches:
             payload["warnings"] = mismatches
-        print(fmt.dumps(payload), file=out)
+        print(fmt.dumps(payload, out), file=out)
     else:
         text = fmt.render_status_m2(entries, budgets, now.astimezone(), _items_by_id(conn))
         if mismatches:
@@ -346,7 +346,7 @@ def cmd_upcoming(conn: sqlite3.Connection, args: argparse.Namespace, out, now: d
         raise ValidationError("--days must be 0 or greater")
     entries = fmt.build_upcoming(db.list_items(conn, args.type), now, args.days)
     if args.json:
-        print(fmt.dumps({"generated_at": now.isoformat(timespec="seconds"), "days": args.days, "events": entries}), file=out)
+        print(fmt.dumps({"generated_at": now.isoformat(timespec="seconds"), "days": args.days, "events": entries}, out), file=out)
     else:
         print(fmt.render_upcoming(entries, now.astimezone(), args.days), file=out)
     return EXIT_OK
@@ -476,7 +476,7 @@ def cmd_usage_list(conn, args, out) -> int:
     records = db.list_usage(conn, item_id=item_id, since=since, until=until)
     items = _items_by_id(conn)
     if args.json:
-        print(fmt.dumps([fmt.usage_to_dict(r, items.get(r.item_id)) for r in records]), file=out)
+        print(fmt.dumps([fmt.usage_to_dict(r, items.get(r.item_id)) for r in records], out), file=out)
     else:
         print(fmt.render_usage_list(records, items), file=out)
     return EXIT_OK
@@ -588,7 +588,7 @@ def _budget_statuses(conn, now: datetime) -> list[dict]:
 def cmd_budget_list(conn, args, out, now: datetime) -> int:
     statuses = _budget_statuses(conn, now)
     if args.json:
-        print(fmt.dumps(statuses), file=out)
+        print(fmt.dumps(statuses, out), file=out)
     else:
         print(fmt.render_budgets(statuses, _items_by_id(conn)), file=out)
     return EXIT_OK
@@ -679,7 +679,7 @@ def cmd_check(conn, args, out, now: datetime) -> int:
             "include_resets": args.include_resets,
             "needs_attention": bool(found),
             "alerts": found,
-        }), file=out)
+        }, out), file=out)
     elif found:
         print(alerts_mod.render_check(found, now.astimezone(), args.days), file=out)
     return EXIT_ERROR if found else EXIT_OK
@@ -734,13 +734,15 @@ def cmd_export(conn, args, out, now: datetime, db_path: Path | None = None) -> i
         problem = export_target_conflict(Path(db_path), Path(args.output).expanduser())
         if problem:
             raise ValidationError(problem)
-    text = exporter.render(export_payload(conn, now), args.format)
     if args.output:
+        # Files are always written as UTF-8, independent of the terminal encoding.
+        text = exporter.render(export_payload(conn, now), args.format)
         path = Path(args.output).expanduser()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         print(f"Wrote {args.format} export to {path}", file=out)
     else:
+        text = exporter.render(export_payload(conn, now), args.format, stream=out)
         out.write(text if text.endswith("\n") else text + "\n")
     return EXIT_OK
 

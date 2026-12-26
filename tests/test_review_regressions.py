@@ -381,3 +381,119 @@ def test_check_json_quiet_text_mode_unchanged(tmp_path):
     assert proc.returncode == 0
     data = json.loads(proc.stdout.decode("utf-8"))
     assert data["needs_attention"] is False and data["alerts"] == []
+
+
+# --------------------------------------------------------------------------
+# 6. Chinese + emoji in JSON stdout under legacy encodings
+# --------------------------------------------------------------------------
+
+CN_NAME = "中文额度 🚀🎉"
+CN_PROVIDER = "提供商-测试 🔥"
+CN_NOTE = "备注：测试中文与表情 ✨"
+CN_USAGE_NOTE = "用量备注 中文 🧪✅"
+LEGACY_ENCODINGS = ("cp1252", "gbk", "ascii", "latin-1")
+
+
+def _seed_unicode(db: Path, *, expiring: bool) -> None:
+    ok(db, "add", "credit", "--provider", CN_PROVIDER, "--name", CN_NAME, "--amount", "10",
+       "--unit", "USD", "--expires", "2026-12-27" if expiring else "2030-01-01",
+       "--timezone", "UTC", "--notes", CN_NOTE)
+    ok(db, "usage", "add", "--item", "1", "--amount", "2", "--at", "2026-12-25T18:00:00Z",
+       "--notes", CN_USAGE_NOTE)
+
+
+def _legacy_json(db: Path, encoding: str, *args: str):
+    proc = cli(db, *args, env_extra={"PYTHONUTF8": "0", "PYTHONIOENCODING": encoding})
+    assert b"Traceback" not in proc.stderr, proc.stderr
+    assert b"UnicodeEncodeError" not in proc.stderr
+    raw = proc.stdout
+    decoded = raw.decode(encoding)  # must be representable in the legacy encoding
+    assert b"\\U000" not in raw and b"\\x" not in raw, raw
+    return proc.returncode, json.loads(decoded), raw
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from _strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v)
+
+
+@pytest.mark.parametrize("encoding", LEGACY_ENCODINGS)
+def test_json_stdout_with_chinese_and_emoji_under_legacy_encodings(tmp_path, encoding):
+    db = tmp_path / "unicode.db"
+    _seed_unicode(db, expiring=True)
+
+    code, data, raw = _legacy_json(db, encoding, "status", "--json")
+    assert code == 0
+    item = data["items"][0]
+    assert (item["name"], item["provider"], item["notes"]) == (CN_NAME, CN_PROVIDER, CN_NOTE)
+    assert raw.isascii()  # legacy encodings get pure-ASCII JSON
+
+    code, data, _ = _legacy_json(db, encoding, "upcoming", "--days", "30", "--json")
+    assert code == 0
+    assert CN_NAME in set(_strings(data)) and CN_PROVIDER in set(_strings(data))
+
+    code, data, _ = _legacy_json(db, encoding, "check", "--days", "7", "--json")
+    assert code == 1
+    assert data["needs_attention"] is True and data["alerts"]
+    messages = " ".join(a["message"] for a in data["alerts"])
+    assert CN_NAME in messages and CN_PROVIDER in messages and "🚀🎉" in messages and "🔥" in messages
+
+    code, data, _ = _legacy_json(db, encoding, "usage", "list", "--json")
+    assert code == 0
+    assert CN_USAGE_NOTE in set(_strings(data))
+
+    code, data, _ = _legacy_json(db, encoding, "list", "--json")
+    assert code == 0 and data[0]["name"] == CN_NAME
+
+    code, data, _ = _legacy_json(db, encoding, "show", "1", "--json")
+    assert code == 0 and data["notes"] == CN_NOTE and data["provider"] == CN_PROVIDER
+
+    code, data, _ = _legacy_json(db, encoding, "export", "--format", "json")
+    assert code == 0
+    assert CN_NAME in set(_strings(data)) and CN_NOTE in set(_strings(data))
+    assert CN_USAGE_NOTE in set(_strings(data)) or CN_PROVIDER in set(_strings(data))
+
+
+@pytest.mark.parametrize("encoding", LEGACY_ENCODINGS)
+def test_check_json_without_alerts_under_legacy_encodings(tmp_path, encoding):
+    db = tmp_path / "quiet-unicode.db"
+    _seed_unicode(db, expiring=False)
+    code, data, _ = _legacy_json(db, encoding, "check", "--days", "7", "--json")
+    assert code == 0
+    assert data["needs_attention"] is False and data["alerts"] == []
+    # The same ledger still round-trips its Chinese + emoji through status.
+    code, status, _ = _legacy_json(db, encoding, "status", "--json")
+    assert code == 0 and status["items"][0]["name"] == CN_NAME
+
+
+def test_json_stdout_under_utf8_keeps_readable_unicode(tmp_path):
+    db = tmp_path / "utf8.db"
+    _seed_unicode(db, expiring=True)
+    for args in (("status", "--json"), ("export", "--format", "json"), ("usage", "list", "--json")):
+        proc = cli(db, *args, env_extra={"PYTHONUTF8": "0", "PYTHONIOENCODING": "utf-8"})
+        assert proc.returncode == 0, proc.stderr
+        out = proc.stdout.decode("utf-8")
+        assert CN_NAME in out or CN_USAGE_NOTE in out
+        assert "\\u4e2d" not in out
+        json.loads(out)
+
+
+@pytest.mark.parametrize("encoding", LEGACY_ENCODINGS)
+def test_export_json_to_file_is_utf8_under_legacy_encodings(tmp_path, encoding):
+    db = tmp_path / "file-unicode.db"
+    _seed_unicode(db, expiring=True)
+    target = tmp_path / "导出 export.json"
+    proc = cli(db, "export", "--format", "json", "--output", str(target),
+               env_extra={"PYTHONUTF8": "0", "PYTHONIOENCODING": encoding})
+    assert proc.returncode == 0, proc.stderr
+    text_out = target.read_text(encoding="utf-8")
+    assert CN_NAME in text_out and "🚀🎉" in text_out
+    data = json.loads(text_out)
+    strings = set(_strings(data))
+    assert {CN_NAME, CN_PROVIDER, CN_NOTE} <= strings

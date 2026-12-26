@@ -136,8 +136,30 @@ def item_to_dict(item: Item) -> dict[str, Any]:
     return data
 
 
-def dumps(data: Any) -> str:
-    return json.dumps(data, ensure_ascii=False, indent=2)
+UTF8_ENCODINGS = ("utf-8", "utf8", "utf-8-sig", "utf8-sig")
+
+
+def stream_is_utf8(stream: Any) -> bool:
+    """True when *stream* writes UTF-8 (or is an in-memory text buffer)."""
+    encoding = getattr(stream, "encoding", None)
+    if encoding is None:
+        # io.StringIO and similar buffers hold Unicode directly; nothing is encoded.
+        return True
+    return encoding.lower().replace("_", "-") in UTF8_ENCODINGS
+
+
+def dumps(data: Any, stream: Any = None) -> str:
+    """Serialize *data* as indented JSON suitable for *stream*.
+
+    On a UTF-8 stream the text stays readable (non-ASCII kept as-is). On any
+    other encoding (cp1252, gbk, ascii, ...) the stream's error handler would
+    turn unencodable characters into Python escapes such as ``\\xNN`` or
+    ``\\U0001f680``, which are not valid JSON. There we escape every
+    non-ASCII character as ``\\uXXXX`` (UTF-16 surrogate pairs for emoji),
+    so the output is pure ASCII and round-trips through ``json.loads``.
+    """
+    ensure_ascii = stream is not None and not stream_is_utf8(stream)
+    return json.dumps(data, ensure_ascii=ensure_ascii, indent=2)
 
 
 def amount_text(item: Item) -> str:

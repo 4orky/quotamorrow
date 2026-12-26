@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from datetime import datetime
 from typing import Any
 
@@ -32,8 +31,9 @@ def _md_table(headers: list[str], rows: list[list[Any]]) -> str:
     return "\n".join(lines)
 
 
-def render_json(payload: dict[str, Any]) -> str:
-    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+def render_json(payload: dict[str, Any], stream: Any = None) -> str:
+    """JSON export text; ASCII-escaped when *stream* is a non-UTF-8 stdout."""
+    return fmt.dumps(payload, stream) + "\n"
 
 
 def render_markdown(payload: dict[str, Any]) -> str:
@@ -118,9 +118,9 @@ def render_csv(payload: dict[str, Any]) -> str:
     return buf.getvalue()
 
 
-def render(payload: dict[str, Any], fmt_name: str) -> str:
+def render(payload: dict[str, Any], fmt_name: str, stream: Any = None) -> str:
     if fmt_name == "json":
-        return render_json(payload)
+        return render_json(payload, stream)
     if fmt_name == "csv":
         return render_csv(payload)
     if fmt_name == "markdown":
