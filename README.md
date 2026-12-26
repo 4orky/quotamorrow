@@ -18,7 +18,7 @@ reset, when does it renew or expire, and am I close to my budget?
 - **Zero third-party runtime dependencies** on Linux and macOS (Windows additionally
   installs the official `tzdata` package for IANA time zones).
 
-**Status: v0.1.0 is publicly available on GitHub** (not yet published to PyPI — install from source below).
+**Status: v0.1.1 is publicly available on GitHub** (not yet published to PyPI — install from source below).
 
 ## Demo
 
@@ -42,7 +42,7 @@ Try it yourself (uses a temporary ledger and never touches your real one):
 quotamorrow demo
 ```
 
-## Implemented (v0.1.0)
+## Implemented (v0.1.1)
 
 **Ledger**
 
@@ -120,7 +120,7 @@ or `pip install quotamorrow` will work. Until then those commands will fail.
 Check the installation:
 
 ```bash
-quotamorrow --version   # quotamorrow 0.1.0
+quotamorrow --version   # quotamorrow 0.1.1
 ```
 
 ## Quickstart

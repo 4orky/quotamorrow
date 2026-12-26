@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quotamorrow"
-version = "0.1.0"
+version = "0.1.1"
 description = "QuotaMorrow: a local-first ledger for AI API subscriptions, credits, free quotas and key expiry dates. Know what's left. Know what's next."
 readme = "README.md"
 requires-python = ">=3.11"

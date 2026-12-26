@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
+Fixes from the independent review of `2bf0546`.
+
 ### Fixed
 
 - `export --output` refuses to overwrite the active ledger database or its SQLite
@@ -22,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a record already in the ledger. Identical records are still deduplicated.
 - `check --json` prints a JSON document with `needs_attention: false` and
   `alerts: []` when nothing needs attention (it previously printed nothing).
+- JSON written to stdout (every `--json` command and `export --format json`
+  without `--output`) stays valid JSON when stdout uses a legacy encoding such
+  as cp1252, gbk, ascii or latin-1. Non-ASCII text such as Chinese and emoji is
+  written with JSON `\uXXXX` escapes, including UTF-16 surrogate pairs for emoji,
+  instead of escapes that JSON parsers reject. UTF-8 stdout keeps readable
+  Unicode, and files written by `export --output` stay UTF-8.
 
 ## [0.1.0] - 2026-12-26
 
@@ -56,5 +66,6 @@ First release candidate, prepared locally and not yet published.
   upcoming renewals, ends and expiries, near-limit or exhausted quotas and credits, and budget
   warnings are still reported by default.
 
-[Unreleased]: https://github.com/4orky/quotamorrow/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/4orky/quotamorrow/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/4orky/quotamorrow/releases/tag/v0.1.1
 [0.1.0]: https://github.com/4orky/quotamorrow/releases/tag/v0.1.0

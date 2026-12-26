@@ -14,7 +14,7 @@ QuotaMorrow（额度明日账本）是一个本地优先的命令行账本，帮
 - **绝不自动消耗付费额度。** 不会替你发起任何探测或调用；用量由你手动记录，或从你自己导出的文件导入。
 - **Linux 和 macOS 上零第三方运行时依赖**（Windows 会额外安装官方 `tzdata` 数据包以支持 IANA 时区）。
 
-**当前状态：v0.1.0 已在 GitHub 公开发布**（尚未发布到 PyPI，请先从源码安装）。
+**当前状态：v0.1.1 已在 GitHub 公开发布**（尚未发布到 PyPI，请先从源码安装）。
 
 ## 演示
 
@@ -37,7 +37,7 @@ QuotaMorrow（额度明日账本）是一个本地优先的命令行账本，帮
 quotamorrow demo
 ```
 
-## 已实现（v0.1.0）
+## 已实现（v0.1.1）
 
 **账本**
 
@@ -111,7 +111,7 @@ pipx install /path/to/quotamorrow
 检查安装：
 
 ```bash
-quotamorrow --version   # quotamorrow 0.1.0
+quotamorrow --version   # quotamorrow 0.1.1
 ```
 
 ## 快速上手
